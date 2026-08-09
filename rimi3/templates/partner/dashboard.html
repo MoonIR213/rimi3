@@ -1,0 +1,139 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="card shadow-sm mb-3">
+            <div class="card-header bg-white"><h5 class="mb-0">إضافة طابعة جديدة</h5></div>
+            <div class="card-body">
+                <form action="{{ url_for('partner.add_printer') }}" method="POST">
+                    <div class="mb-2">
+                        <label class="form-label">اسم الطابعة/الموقع</label>
+                        <input type="text" name="name" class="form-control" required>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">سعر الصفحة (أسود) د.ج</label>
+                        <input type="number" step="0.5" name="price_bw" value="10.0" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">سعر الصفحة (ملون) د.ج</label>
+                        <input type="number" step="0.5" name="price_color" value="30.0" class="form-control" required>
+                    </div>
+                    <button type="submit" class="btn btn-success w-100">إضافة وتوليد QR</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card shadow-sm">
+            <div class="card-header bg-white"><h5 class="mb-0">طابعاتي المسجلة</h5></div>
+            <div class="card-body">
+                {% for printer in printers %}
+                    <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                        <div>
+                            <strong>{{ printer.name }}</strong><br>
+                            <small class="text-muted">أسود: {{ printer.price_bw }} | ملون: {{ printer.price_color }} د.ج</small>
+                        </div>
+                        <a href="{{ url_for('static', filename='qrcodes/printer_' ~ printer.id ~ '.png') }}" target="_blank" class="btn btn-sm btn-outline-secondary">رمز QR</a>
+                    </div>
+                {% else %}
+                    <p class="text-muted">لا توجد طابعات مسجلة بعد.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-8">
+        <div class="card shadow-sm">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">الطلبات الواردة</h5>
+                <span class="badge bg-danger" id="liveIndicator">تحديث حي</span>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>الملف</th>
+                                <th>الطابعة</th>
+                                <th>النوع</th>
+                                <th>المبلغ</th>
+                                <th>الحالة</th>
+                                <th>الإجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ordersTableBody">
+                            {% for order in orders %}
+                            <tr>
+                                <td>{{ order.id }}</td>
+                                <td>{{ order.original_filename }} ({{ order.page_count }} ص)</td>
+                                <td>{{ order.printer_name }}</td>
+                                <td>{{ 'أسود' if order.print_type == 'bw' else 'ملون' }}</td>
+                                <td><strong>{{ order.total_price }} د.ج</strong></td>
+                                <td>
+                                    {% if order.status == 'pending_cash' %}
+                                        <span class="badge bg-warning text-dark">في الانتظار</span>
+                                    {% elif order.status == 'completed' %}
+                                        <span class="badge bg-success">مكتمل</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary">{{ order.status }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if order.status == 'pending_cash' %}
+                                        <a href="{{ url_for('partner.process_order', order_id=order.id, action='complete') }}" class="btn btn-sm btn-success">استلام كاش وطباعة</a>
+                                        <a href="{{ url_for('partner.process_order', order_id=order.id, action='cancel') }}" class="btn btn-sm btn-danger">إلغاء</a>
+                                    {% else %}
+                                        <a href="{{ url_for('partner.download_file', filename=order.filename) }}" class="btn btn-sm btn-outline-primary" target="_blank">فتح PDF</a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Simple 5-second polling mechanism
+    setInterval(() => {
+        fetch("{{ url_for('partner.orders_api') }}")
+            .then(res => res.json())
+            .then(data => {
+                const tbody = document.getElementById('ordersTableBody');
+                tbody.innerHTML = '';
+                data.forEach(order => {
+                    const printType = order.print_type === 'bw' ? 'أسود' : 'ملون';
+                    let statusBadge = `<span class="badge bg-secondary">${order.status}</span>`;
+                    let actions = `<a href="/partner/file/${order.filename}" class="btn btn-sm btn-outline-primary" target="_blank">فتح PDF</a>`;
+
+                    if(order.status === 'pending_cash') {
+                        statusBadge = `<span class="badge bg-warning text-dark">في الانتظار</span>`;
+                        actions = `
+                            <a href="/partner/process-order/${order.id}/complete" class="btn btn-sm btn-success">استلام كاش وطباعة</a>
+                            <a href="/partner/process-order/${order.id}/cancel" class="btn btn-sm btn-danger">إلغاء</a>
+                        `;
+                    } else if(order.status === 'completed') {
+                        statusBadge = `<span class="badge bg-success">مكتمل</span>`;
+                    }
+
+                    tbody.innerHTML += `
+                        <tr>
+                            <td>${order.id}</td>
+                            <td>${order.original_filename} (${order.page_count} ص)</td>
+                            <td>${order.printer_name}</td>
+                            <td>${printType}</td>
+                            <td><strong>${order.total_price} د.ج</strong></td>
+                            <td>${statusBadge}</td>
+                            <td>${actions}</td>
+                        </tr>
+                    `;
+                });
+            });
+    }, 5000);
+</script>
+{% endblock %}

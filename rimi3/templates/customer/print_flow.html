@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white text-center py-3">
+                <h4 class="mb-0">مركز رفع وطباعة المستندات</h4>
+            </div>
+            <div class="card-body p-4">
+                <form method="POST" enctype="multipart/form-data">
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">1. اختر الطابعة المستهدفة</label>
+                        <select name="printer_id" id="printerSelect" class="form-select" required>
+                            <option value="" disabled {{ 'selected' if not selected_printer }}>اختر المكتبة / الطابعة...</option>
+                            {% for printer in printers %}
+                                <option value="{{ printer.id }}" 
+                                        data-bw="{{ printer.price_bw }}" 
+                                        data-color="{{ printer.price_color }}"
+                                        {{ 'selected' if selected_printer and selected_printer.id == printer.id }}>
+                                    {{ printer.name }} (أسود: {{ printer.price_bw }} د.ج | ملون: {{ printer.price_color }} د.ج)
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">2. اختر ملف الـ PDF</label>
+                        <input type="file" name="pdf_file" id="pdfFileInput" class="form-control" accept="application/pdf" required>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label fw-bold">3. نوع الطباعة</label>
+                        <div class="d-flex gap-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="print_type" id="typeBW" value="bw" checked>
+                                <label class="form-check-label" for="typeBW">أسود وأبيض</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="print_type" id="typeColor" value="color">
+                                <label class="form-check-label" for="typeColor">ملون</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-info d-none" id="calcBox">
+                        المبلغ التقديري للورقة الواحدة: <strong id="unitPrice">0</strong> د.ج
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100 btn-lg">تأكيد ورسل الطلب (دفع نقداً)</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const printerSelect = document.getElementById('printerSelect');
+    const typeBW = document.getElementById('typeBW');
+    const typeColor = document.getElementById('typeColor');
+    const calcBox = document.getElementById('calcBox');
+    const unitPrice = document.getElementById('unitPrice');
+
+    function updatePrice() {
+        const selected = printerSelect.options[printerSelect.selectedIndex];
+        if (selected && selected.value) {
+            const price = typeColor.checked ? selected.dataset.color : selected.dataset.bw;
+            unitPrice.textContent = price;
+            calcBox.classList.remove('d-none');
+        }
+    }
+
+    printerSelect.addEventListener('change', updatePrice);
+    typeBW.addEventListener('change', updatePrice);
+    typeColor.addEventListener('change', updatePrice);
+    updatePrice();
+</script>
+{% endblock %}

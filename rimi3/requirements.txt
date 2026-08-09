@@ -1,0 +1,6 @@
+Flask
+pypdf
+qrcode
+Pillow
+werkzeug
+gunicorn
